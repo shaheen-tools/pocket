@@ -357,6 +357,10 @@ textarea.input.short{min-height:84px}
 .vat-cat small{display:block;color:var(--muted);font-size:.82rem;line-height:1.35;margin-top:2px}
 .vat-cat[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .vat-cat[aria-pressed="true"] small{color:inherit;opacity:.8}
+.st-vid{width:100%;max-height:300px;border-radius:10px;background:#000}
+.st-stage{width:256px;height:256px;margin:4px auto 0;border-radius:10px;overflow:hidden;background:repeating-conic-gradient(#d9dfe4 0 25%,#fff 0 50%) 0 0/24px 24px}
+.st-stage img{width:100%;height:100%;display:block}
+.st-steps{padding-left:20px;margin:8px 0 0}
 /* sizes */
 #sz-cats .chip{min-width:0}
 /* checklist */
@@ -416,6 +420,7 @@ input[type="range"]{width:100%;accent-color:var(--ink);min-height:32px}
     <button class="tab" role="tab" id="tab-list" data-tab="list" aria-selected="false" aria-controls="panel-list">Checklist</button>
     <button class="tab" role="tab" id="tab-sizes" data-tab="sizes" aria-selected="false" aria-controls="panel-sizes">Sizes</button>
     <button class="tab" role="tab" id="tab-sign" data-tab="sign" aria-selected="false" aria-controls="panel-sign">Signature</button>
+    <button class="tab" role="tab" id="tab-sticker" data-tab="sticker" aria-selected="false" aria-controls="panel-sticker">Sticker</button>
   </div>
   <div class="tabs-tools"><button type="button" class="linkbtn" id="tabs-edit-btn" aria-expanded="false" aria-controls="tabs-edit">Edit tabs</button></div>
   <section class="tabs-edit" id="tabs-edit" aria-label="Edit tabs" hidden>
@@ -895,6 +900,35 @@ input[type="range"]{width:100%;accent-color:var(--ink);min-height:32px}
     <div class="sg-prev" id="sg-prevbox" hidden><img id="sg-img" alt="Signature preview"></div>
     <p class="lede" id="sg-note">PNG works everywhere. SVG stays sharp at any size and suits print and design apps; it is only available for drawn signatures. On iPhone and iPad, Save opens the share sheet, where you can choose Save Image or Save to Files. If a save button does nothing, press and hold the preview and choose Save image.</p>
   </section>
+  <section class="panel" id="panel-sticker" role="tabpanel" aria-labelledby="tab-sticker" hidden>
+    <h2>Video to sticker</h2>
+    <p class="lede">Pick a video, choose the part you want, and get an animated WhatsApp sticker: trimmed, squared to 512 by 512 and shrunk under 500 KB. Works in Chrome on Android and on a computer.</p>
+    <div class="field"><label class="label" for="st-file">Video</label><input class="input" type="file" id="st-file" accept="video/*"></div>
+    <div id="st-editor" hidden>
+      <video id="st-vid" class="st-vid" muted playsinline controls></video>
+      <div class="field"><label class="label" for="st-start">Start: <b id="st-sv">0.0</b> s</label><input class="input" type="range" id="st-start" data-nosave min="0" max="10" step="0.1" value="0"></div>
+      <div class="field"><label class="label" for="st-end">End: <b id="st-ev">5.0</b> s <span id="st-len"></span></label><input class="input" type="range" id="st-end" data-nosave min="0" max="10" step="0.1" value="5"></div>
+      <div class="field"><label class="label" for="st-mode">Framing</label>
+        <select class="input" id="st-mode">
+          <option value="fill">Fill the square (crops the sides)</option>
+          <option value="fit">Fit the whole video (clear bars)</option>
+        </select></div>
+      <div class="field" id="st-panwrap"><label class="label" for="st-pan">Move the crop: <b id="st-pv">centre</b></label><input class="input" type="range" id="st-pan" data-nosave min="0" max="100" step="1" value="50"></div>
+      <div class="btns"><button type="button" class="btn primary" id="st-go">Make sticker</button></div>
+      <p class="hint" id="st-status" role="status"></p>
+    </div>
+    <div id="st-result" hidden>
+      <div class="st-stage"><img id="st-out" alt="Sticker preview"></div>
+      <p class="hint" id="st-info" style="text-align:center"></p>
+      <div class="btns"><button type="button" class="btn primary" id="st-dl">Save sticker (.webp)</button></div>
+      <p class="hint" id="st-savemsg" style="text-align:center"></p>
+      <ol class="hint st-steps">
+        <li>Open a sticker app such as Sticker Maker.</li>
+        <li>Create a pack, add an animated sticker, and import this file from your files or gallery.</li>
+        <li>Tap "Add to WhatsApp".</li>
+      </ol>
+    </div>
+  </section>
   <section class="panel" id="panel-sizes" role="tabpanel" aria-labelledby="tab-sizes" hidden>
     <h2>Size converter</h2>
     <p class="lede">Shoe, clothing and ring sizes between systems. Brands differ, so treat it as a guide and check the brand's own chart.</p>
@@ -1010,7 +1044,7 @@ input[type="range"]{width:100%;accent-color:var(--ink);min-height:32px}
   }
 
   /* ---------- Tabs ---------- */
-  var names = ['split', 'units', 'dates', 'percent', 'qr', 'time', 'password', 'compare', 'vat', 'calc', 'currency', 'list', 'sizes', 'sign'];
+  var names = ['split', 'units', 'dates', 'percent', 'qr', 'time', 'password', 'compare', 'vat', 'calc', 'currency', 'list', 'sizes', 'sign', 'sticker'];
   var tabs = $$('.tab'), panels = $$('.panel');
   var TAB_DEFAULT = names.slice(), tabPrefs = { order: TAB_DEFAULT.slice(), hidden: [] };
   try {
@@ -2747,6 +2781,181 @@ input[type="range"]{width:100%;accent-color:var(--ink);min-height:32px}
   window.addEventListener('resize', sgSize);
   var sgTab = $('#tab-sign'); if (sgTab) sgTab.addEventListener('click', function () { setTimeout(sgSize, 0); });
 
+  /* ---------- Video to sticker ---------- */
+  (function () {
+    var SIZE = 512, LIMIT = 500 * 1024 - 4096, MAX_SEC = 10, CAP_FPS = 15;
+    var vid = $('#st-vid'), fileIn = $('#st-file'), vidUrl = null, lastUrl = null, outBlob = null;
+
+    function canEncodeWebp() {
+      var c = document.createElement('canvas'); c.width = c.height = 8;
+      return new Promise(function (r) { c.toBlob(r, 'image/webp', 0.8); }).then(function (b) { return !!b && b.type === 'image/webp'; });
+    }
+    function say(m, cls) { var s = $('#st-status'); s.className = 'hint ' + (cls || ''); s.textContent = m; }
+
+    fileIn.addEventListener('change', function () {
+      if (!fileIn.files[0]) return;
+      if (vidUrl) URL.revokeObjectURL(vidUrl);
+      vidUrl = URL.createObjectURL(fileIn.files[0]);
+      vid.src = vidUrl;
+      $('#st-result').hidden = true; say('');
+    });
+    vid.addEventListener('loadedmetadata', function () {
+      $('#st-editor').hidden = false;
+      var d = vid.duration;
+      $('#st-start').max = d; $('#st-end').max = d;
+      $('#st-start').value = 0; $('#st-end').value = Math.min(d, 5);
+      sync();
+    });
+    vid.addEventListener('error', function () { say('This video could not be opened. Try an MP4 or another common format.', 'warn'); });
+
+    function sync(from) {
+      var s = +$('#st-start').value, e = +$('#st-end').value;
+      if (from === 'start' && e - s > MAX_SEC) e = s + MAX_SEC;
+      if (from === 'end' && e - s > MAX_SEC) s = e - MAX_SEC;
+      if (e <= s) { if (from === 'end') s = Math.max(0, e - 0.5); else e = Math.min(vid.duration, s + 0.5); }
+      $('#st-start').value = s; $('#st-end').value = e;
+      $('#st-sv').textContent = s.toFixed(1); $('#st-ev').textContent = e.toFixed(1);
+      $('#st-len').textContent = '(' + (e - s).toFixed(1) + ' s clip, max ' + MAX_SEC + ' s)';
+      if (from) vid.currentTime = from === 'end' ? e : s;
+    }
+    $('#st-start').addEventListener('input', function () { sync('start'); });
+    $('#st-end').addEventListener('input', function () { sync('end'); });
+    $('#st-pan').addEventListener('input', function () { var v = +$('#st-pan').value; $('#st-pv').textContent = v === 50 ? 'centre' : v + '%'; });
+    $('#st-mode').addEventListener('change', function () { $('#st-panwrap').hidden = $('#st-mode').value === 'fit'; });
+
+    function seek(t) {
+      return new Promise(function (res) {
+        var h = function () { vid.removeEventListener('seeked', h); res(); };
+        vid.addEventListener('seeked', h); vid.currentTime = t;
+      });
+    }
+    function toBlob(c, q) { return new Promise(function (r) { c.toBlob(r, 'image/webp', q); }); }
+
+    // ----- animated WebP muxer -----
+    function u32(n) { return [n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255]; }
+    function u24(n) { return [n & 255, (n >> 8) & 255, (n >> 16) & 255]; }
+    function tag(s) { return [].map.call(s, function (c) { return c.charCodeAt(0); }); }
+    function rd32(a, o) { return (a[o] | a[o + 1] << 8 | a[o + 2] << 16 | a[o + 3] << 24) >>> 0; }
+    function parseFrame(buf) {
+      var a = new Uint8Array(buf);
+      var str = function (o, n) { return String.fromCharCode.apply(null, a.subarray(o, o + n)); };
+      if (str(0, 4) !== 'RIFF' || str(8, 4) !== 'WEBP') throw new Error('not webp');
+      var o = 12, parts = [], alpha = false;
+      while (o + 8 <= a.length) {
+        var t = str(o, 4), sz = rd32(a, o + 4), end = o + 8 + sz + (sz & 1);
+        if (t === 'ALPH') { alpha = true; parts.push(a.subarray(o, end)); }
+        else if (t === 'VP8 ') parts.push(a.subarray(o, end));
+        else if (t === 'VP8L') { alpha = true; parts.push(a.subarray(o, end)); }
+        o = end;
+      }
+      return { parts: parts, alpha: alpha };
+    }
+    function mux(frames, durMs) {
+      var chunks = [], anyAlpha = frames.some(function (f) { return f.alpha; });
+      chunks.push(new Uint8Array(tag('VP8X').concat(u32(10), [(anyAlpha ? 0x10 : 0) | 0x02, 0, 0, 0], u24(SIZE - 1), u24(SIZE - 1))));
+      chunks.push(new Uint8Array(tag('ANIM').concat(u32(6), [0, 0, 0, 0, 0, 0])));
+      frames.forEach(function (f) {
+        var payloadLen = f.parts.reduce(function (n, p) { return n + p.length; }, 0);
+        chunks.push(new Uint8Array(tag('ANMF').concat(u32(16 + payloadLen), u24(0), u24(0), u24(SIZE - 1), u24(SIZE - 1), u24(durMs), [0x01])));
+        f.parts.forEach(function (p) { chunks.push(p); });
+      });
+      var body = chunks.reduce(function (n, c) { return n + c.length; }, 0) + 4;
+      var out = new Uint8Array(8 + body);
+      out.set(tag('RIFF').concat(u32(body), tag('WEBP')), 0);
+      var p = 12;
+      chunks.forEach(function (c) { out.set(c, p); p += c.length; });
+      return new Blob([out], { type: 'image/webp' });
+    }
+
+    // ----- capture and encode -----
+    async function capture(start, end) {
+      var mode = $('#st-mode').value, pan = +$('#st-pan').value / 100;
+      var c = document.createElement('canvas'); c.width = c.height = SIZE;
+      var g = c.getContext('2d'), vw = vid.videoWidth, vh = vid.videoHeight;
+      var sx = 0, sy = 0, sw = vw, sh = vh, dx = 0, dy = 0, dw = SIZE, dh = SIZE;
+      if (mode === 'fill') { var m = Math.min(vw, vh); sw = sh = m; sx = (vw - m) * pan; sy = (vh - m) * pan; }
+      else { var k = SIZE / Math.max(vw, vh); dw = Math.round(vw * k); dh = Math.round(vh * k); dx = (SIZE - dw) >> 1; dy = (SIZE - dh) >> 1; }
+      var n = Math.max(2, Math.floor((end - start) * CAP_FPS)), bmps = [];
+      for (var i = 0; i < n; i++) {
+        await seek(Math.min(start + i / CAP_FPS, vid.duration - 0.01));
+        g.clearRect(0, 0, SIZE, SIZE);
+        g.drawImage(vid, sx, sy, sw, sh, dx, dy, dw, dh);
+        bmps.push(await createImageBitmap(c));
+        say('Reading frames... ' + (i + 1) + '/' + n);
+      }
+      return { bmps: bmps, c: c, g: g };
+    }
+    async function encode(cap, fps, q, limitFrames) {
+      var step = CAP_FPS / fps, idx = [];
+      for (var k = 0; Math.round(k * step) < cap.bmps.length && idx.length < (limitFrames || 1e9); k++) idx.push(Math.round(k * step));
+      var frames = [];
+      for (var j = 0; j < idx.length; j++) {
+        cap.g.clearRect(0, 0, SIZE, SIZE);
+        cap.g.drawImage(cap.bmps[idx[j]], 0, 0);
+        var b = await toBlob(cap.c, q);
+        frames.push(parseFrame(await b.arrayBuffer()));
+      }
+      return mux(frames, Math.round(1000 / fps));
+    }
+
+    $('#st-go').addEventListener('click', async function () {
+      var btn = $('#st-go'); btn.disabled = true; $('#st-result').hidden = true;
+      try {
+        if (!(await canEncodeWebp())) { say('This browser cannot create WebP images. Please open this page in Chrome on Android or on a computer.', 'warn'); return; }
+        vid.pause();
+        var start = +$('#st-start').value, end = +$('#st-end').value;
+        var cap = await capture(start, end);
+        var tries = [[15, 0.8], [15, 0.65], [12, 0.65], [12, 0.55], [10, 0.55], [10, 0.45], [8, 0.45], [8, 0.35], [6, 0.3], [6, 0.2]];
+        var best = null, used = null;
+        for (var t = 0; t < tries.length; t++) {
+          say('Optimising size... ' + tries[t][0] + ' fps, quality ' + Math.round(tries[t][1] * 100));
+          best = await encode(cap, tries[t][0], tries[t][1]);
+          used = { fps: tries[t][0], q: tries[t][1], frames: null };
+          if (best.size <= LIMIT) break;
+        }
+        var trimmed = false;
+        if (best.size > LIMIT) {
+          var last = tries[tries.length - 1], fps = last[0], q = last[1];
+          var total = Math.floor(cap.bmps.length * fps / CAP_FPS);
+          while (best.size > LIMIT && total > 4) {
+            total = Math.max(4, Math.floor(total * (LIMIT / best.size) * 0.92));
+            say('Shortening the clip to fit... ' + (total / fps).toFixed(1) + ' s');
+            best = await encode(cap, fps, q, total);
+            trimmed = true; used = { fps: fps, q: q, frames: total };
+          }
+        }
+        cap.bmps.forEach(function (b) { if (b.close) b.close(); });
+        outBlob = best;
+        var kb = Math.round(best.size / 1024), dur = used.frames ? used.frames / used.fps : (end - start);
+        if (best.size > 500 * 1024) { say('Could not get it under 500 KB. Try a shorter part.', 'warn'); return; }
+        if (lastUrl) URL.revokeObjectURL(lastUrl);
+        lastUrl = URL.createObjectURL(best);
+        $('#st-out').src = lastUrl;
+        $('#st-savemsg').textContent = '';
+        $('#st-info').textContent = kb + ' KB, 512 x 512, ' + used.fps + ' fps, ' + dur.toFixed(1) + ' s' + (trimmed ? '. The clip was shortened to fit the 500 KB limit.' : '');
+        $('#st-result').hidden = false;
+        say('Done.', 'ok');
+        $('#st-result').scrollIntoView({ behavior: 'smooth' });
+      } catch (e) {
+        say('Something went wrong: ' + e.message, 'warn');
+      } finally { btn.disabled = false; }
+    });
+
+    $('#st-dl').addEventListener('click', function () {
+      if (!outBlob) return;
+      var file = null;
+      try { file = new File([outBlob], 'sticker.webp', { type: 'image/webp' }); } catch (x) {}
+      if (IS_IOS && file && navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file], title: 'Sticker' }).catch(function () {});
+        return;
+      }
+      var a = document.createElement('a');
+      a.href = lastUrl; a.download = 'sticker.webp'; a.style.display = 'none';
+      document.body.appendChild(a); a.click(); a.remove();
+      $('#st-savemsg').textContent = 'Saved to your downloads.';
+    });
+  })();
+
   /* ---------- Checklist ---------- */
   var ckItems = [];
   try { var rawCk = JSON.parse(localStorage.getItem('pb-list') || '[]'); if (Array.isArray(rawCk)) ckItems = rawCk.filter(function (x) { return x && typeof x.t === 'string'; }).map(function (x) { return { t: x.t, d: !!x.d }; }); } catch (e) {}
@@ -2817,7 +3026,7 @@ input[type="range"]{width:100%;accent-color:var(--ink);min-height:32px}
     });
     $$('select[id]').forEach(function (e) { if (!UI_SKIP[e.id]) o.s[e.id] = e.value; });
     $$('input[type=checkbox][id]').forEach(function (e) { o.c[e.id] = e.checked; });
-    $$('input[type=range][id]').forEach(function (e) { o.r[e.id] = e.value; });
+    $$('input[type=range][id]').forEach(function (e) { if (!e.hasAttribute('data-nosave')) o.r[e.id] = e.value; });
     return o;
   }
   var uiTimer = null, uiRestoring = false;
