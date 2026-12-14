@@ -357,7 +357,12 @@ textarea.input.short{min-height:84px}
 .vat-cat small{display:block;color:var(--muted);font-size:.82rem;line-height:1.35;margin-top:2px}
 .vat-cat[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .vat-cat[aria-pressed="true"] small{color:inherit;opacity:.8}
-.st-vid{width:100%;max-height:300px;border-radius:10px;background:#000}
+.st-wrap{position:relative;line-height:0}
+.st-vid{display:block;width:100%;max-height:300px;border-radius:10px;background:#000}
+.st-crop{position:absolute;pointer-events:none;box-sizing:border-box;border:2px solid var(--accent,#FFC72C);border-radius:2px}
+.st-crop.fill{box-shadow:0 0 0 9999px rgba(0,0,0,.6)}
+.st-crop.fit{border-style:dashed}
+.st-wrap{overflow:hidden;border-radius:10px;margin-bottom:8px}
 .st-stage{width:256px;height:256px;margin:4px auto 0;border-radius:10px;overflow:hidden;background:repeating-conic-gradient(#d9dfe4 0 25%,#fff 0 50%) 0 0/24px 24px}
 .st-stage img{width:100%;height:100%;display:block}
 .st-steps{padding-left:20px;margin:8px 0 0}
@@ -905,7 +910,8 @@ input[type="range"]{width:100%;accent-color:var(--ink);min-height:32px}
     <p class="lede">Pick a video, choose the part you want, and get an animated WhatsApp sticker: trimmed, squared to 512 by 512 and shrunk under 500 KB. Works in Chrome on Android and on a computer.</p>
     <div class="field"><label class="label" for="st-file">Video</label><input class="input" type="file" id="st-file" accept="video/*"></div>
     <div id="st-editor" hidden>
-      <video id="st-vid" class="st-vid" muted playsinline controls></video>
+      <div class="st-wrap"><video id="st-vid" class="st-vid" muted playsinline controls></video><div class="st-crop" id="st-crop" aria-hidden="true"></div></div>
+      <p class="hint" id="st-cropnote"></p>
       <div class="field"><label class="label" for="st-start">Start: <b id="st-sv">0.0</b> s</label><input class="input" type="range" id="st-start" data-nosave min="0" max="10" step="0.1" value="0"></div>
       <div class="field"><label class="label" for="st-end">End: <b id="st-ev">5.0</b> s <span id="st-len"></span></label><input class="input" type="range" id="st-end" data-nosave min="0" max="10" step="0.1" value="5"></div>
       <div class="field"><label class="label" for="st-mode">Framing</label>
@@ -2790,6 +2796,20 @@ input[type="range"]{width:100%;accent-color:var(--ink);min-height:32px}
       var c = document.createElement('canvas'); c.width = c.height = 8;
       return new Promise(function (r) { c.toBlob(r, 'image/webp', 0.8); }).then(function (b) { return !!b && b.type === 'image/webp'; });
     }
+    // Draws the frame that shows what will be kept: the square crop (the rest is dimmed), or the whole video in Fit mode.
+    function drawCrop() {
+      var box = $('#st-crop'), W = vid.clientWidth, H = vid.clientHeight, vw = vid.videoWidth, vh = vid.videoHeight;
+      if (!vw || !vh || !W || !H) { box.hidden = true; return; }
+      box.hidden = false;
+      var k = Math.min(W / vw, H / vh), cw = vw * k, ch = vh * k, ox = (W - cw) / 2, oy = (H - ch) / 2, fill = $('#st-mode').value === 'fill', L, T, w, h;
+      if (fill) { var m = Math.min(cw, ch), pan = +$('#st-pan').value / 100; w = h = m; L = ox + (cw - m) * pan; T = oy + (ch - m) * pan; }
+      else { L = ox; T = oy; w = cw; h = ch; }
+      box.style.left = L + 'px'; box.style.top = T + 'px'; box.style.width = w + 'px'; box.style.height = h + 'px';
+      box.className = 'st-crop ' + (fill ? 'fill' : 'fit');
+      $('#st-cropnote').textContent = fill ? 'The bright square is what the sticker keeps. The dark part is cropped away. Use "Move the crop" to slide it.' : 'The whole video is kept. Clear bars are added to make it square.';
+    }
+    if (window.ResizeObserver) new ResizeObserver(drawCrop).observe(vid);
+    window.addEventListener('resize', drawCrop);
     function say(m, cls) { var s = $('#st-status'); s.className = 'hint ' + (cls || ''); s.textContent = m; }
 
     fileIn.addEventListener('change', function () {
@@ -2804,7 +2824,7 @@ input[type="range"]{width:100%;accent-color:var(--ink);min-height:32px}
       var d = vid.duration;
       $('#st-start').max = d; $('#st-end').max = d;
       $('#st-start').value = 0; $('#st-end').value = Math.min(d, 5);
-      sync();
+      sync(); drawCrop();
     });
     vid.addEventListener('error', function () { say('This video could not be opened. Try an MP4 or another common format.', 'warn'); });
 
@@ -2820,8 +2840,8 @@ input[type="range"]{width:100%;accent-color:var(--ink);min-height:32px}
     }
     $('#st-start').addEventListener('input', function () { sync('start'); });
     $('#st-end').addEventListener('input', function () { sync('end'); });
-    $('#st-pan').addEventListener('input', function () { var v = +$('#st-pan').value; $('#st-pv').textContent = v === 50 ? 'centre' : v + '%'; });
-    $('#st-mode').addEventListener('change', function () { $('#st-panwrap').hidden = $('#st-mode').value === 'fit'; });
+    $('#st-pan').addEventListener('input', function () { var v = +$('#st-pan').value; $('#st-pv').textContent = v === 50 ? 'centre' : v + '%'; drawCrop(); });
+    $('#st-mode').addEventListener('change', function () { $('#st-panwrap').hidden = $('#st-mode').value === 'fit'; drawCrop(); });
 
     function seek(t) {
       return new Promise(function (res) {
